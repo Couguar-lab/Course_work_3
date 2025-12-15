@@ -1,0 +1,74 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyc
+*.pyo
+*.pyd
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+pip-wheel-metadata/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Virtual environments
+env/
+venv/
+.venv/
+ENV/
+env.bak/
+venv.bak/
+
+# IDE и редакторы
+.idea/
+.vscode/
+*.sublime-project
+*.sublime-workspace
+*.code-workspace
+
+# Файлы с секретами и конфиденцией
+.env
+.env.local
+.env.*.local
+config_local.py
+secrets.py
+
+# База данных PostgreSQL (локальные дампы)
+*.sql
+*.dump
+db.dump
+
+# Логи
+*.log
+logs/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Другие временные файлы
+*.bak
+*.tmp
+*.swp
+*~
+
+# Если используете pytest или другие тесты
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
