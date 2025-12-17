@@ -8,30 +8,35 @@ def fill_database(employers: list, vacancies: list) -> None:
     conn = psycopg.connect(**DATABASE_PARAMS)
     with conn:
         with conn.cursor() as cur:
+            # Вставляем работодателей — получаем их суррогатный id
+            employer_id_map = {}  # hh_id → внутренний id
             for emp in employers:
-                cur.execute(
-                    """
+                cur.execute("""
                     INSERT INTO employers (employer_id, name, url)
-                    VALUES (%s, %s, %s) ON CONFLICT (employer_id) DO NOTHING;
-                """,
-                    (emp["employer_id"], emp["name"], emp["url"]),
-                )
+                    VALUES (%s, %s, %s)
+                    ON CONFLICT (employer_id) DO UPDATE
+                    SET name = EXCLUDED.name, url = EXCLUDED.url
+                    RETURNING id;
+                """, (emp["employer_id"], emp["name"], emp["url"]))
+                internal_id = cur.fetchone()[0]
+                employer_id_map[emp["employer_id"]] = internal_id
+
+            # Вставляем вакансии, используя внутренний id компании
             for vac in vacancies:
-                cur.execute(
-                    """
+                internal_employer_id = employer_id_map[vac["employer_id"]]
+                cur.execute("""
                     INSERT INTO vacancies (vacancy_id, name, employer_id, salary_from, salary_to, currency, url)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (vacancy_id) DO NOTHING;
-                """,
-                    (
-                        vac["vacancy_id"],
-                        vac["name"],
-                        vac["employer_id"],
-                        vac["salary_from"],
-                        vac["salary_to"],
-                        vac["currency"],
-                        vac["url"],
-                    ),
-                )
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    ON CONFLICT (vacancy_id) DO NOTHING;
+                """, (
+                    vac["vacancy_id"],
+                    vac["name"],
+                    internal_employer_id,  # ← вот здесь теперь INT
+                    vac["salary_from"],
+                    vac["salary_to"],
+                    vac["currency"],
+                    vac["url"]
+                ))
     conn.close()
     print("Данные загружены в БД.")
 
@@ -59,11 +64,13 @@ def user_interface(db_manager):
         elif choice == "3":
             print(f"Средняя зарплата: {db_manager.get_avg_salary():.2f} RUB")
         elif choice == "4":
-            for row in db_manager.get_vacancies_with_higher_salary():
-                salary = f"{row['salary_from']} - {row['salary_to'] or '?'}"
-                print(
-                    f"{row['company_name']} | {row['vacancy_name']} | {salary} | {row['url']}"
-                )
+            vacancies = db_manager.get_vacancies_with_higher_salary()
+            if not vacancies:
+                print("Нет вакансий с зарплатой выше средней (или нет данных о зарплате).")
+            else:
+                for row in vacancies:
+                    salary = f"{row['salary_from']} - {row['salary_to'] or '?'}"
+                    print(f"{row['company_name']} | {row['vacancy_name']} | {salary} | {row['url']}")
         elif choice == "5":
             keyword = input("Введите слово: ")
             for row in db_manager.get_vacancies_with_keyword(keyword):

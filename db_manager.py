@@ -20,18 +20,16 @@ class DBManager:
 
     def execute_query(self, query: str, params: tuple = None) -> List[Dict]:
         """Выполняет запрос и возвращает результат."""
-        with self.conn.cursor(
-            row_factory=dict_row
-        ) as cur:
+        with self.conn.cursor(row_factory=dict_row) as cur:
             cur.execute(query, params)
             return cur.fetchall() if cur.description else []
 
     def get_companies_and_vacancies_count(self) -> List[Dict]:
         """Список компаний и количество вакансий у каждой."""
         query = """
-            SELECT e.name AS company_name, COUNT(v.vacancy_id) AS vacancies_count
+            SELECT e.name AS company_name, COUNT(v.id) AS vacancies_count
             FROM employers e
-            LEFT JOIN vacancies v ON e.employer_id = v.employer_id
+            LEFT JOIN vacancies v ON v.employer_id = e.id
             GROUP BY e.name
             ORDER BY vacancies_count DESC;
         """
@@ -43,7 +41,7 @@ class DBManager:
             SELECT e.name AS company_name, v.name AS vacancy_name,
                    v.salary_from, v.salary_to, v.currency, v.url
             FROM vacancies v
-            JOIN employers e ON v.employer_id = e.employer_id;
+            JOIN employers e ON v.employer_id = e.id;
         """
         return self.execute_query(query)
 
@@ -55,18 +53,30 @@ class DBManager:
 
     def get_vacancies_with_higher_salary(self) -> List[Dict]:
         """Вакансии с зарплатой выше средней."""
-        avg_query = (
-            "SELECT AVG(salary_from) FROM vacancies WHERE salary_from IS NOT NULL;"
-        )
-        avg = self.execute_query(avg_query)[0]["avg_salary"] or 0
+        avg_query = """
+            SELECT AVG(salary_from) AS avg_salary 
+            FROM vacancies 
+            WHERE salary_from IS NOT NULL;
+        """
+        result = self.execute_query(avg_query)
+
+        # Безопасно получаем среднюю зарплату
+        avg_salary = 0.0
+        if result and result[0]["avg_salary"] is not None:
+            avg_salary = float(result[0]["avg_salary"])
+
+        if avg_salary == 0:
+            print("Нет вакансий с указанной зарплатой 'от' — выводить нечего.")
+            return []
+
         query = """
             SELECT e.name AS company_name, v.name AS vacancy_name,
                    v.salary_from, v.salary_to, v.url
             FROM vacancies v
-            JOIN employers e ON v.employer_id = e.employer_id
+            JOIN employers e ON v.employer_id = e.id
             WHERE v.salary_from > %s;
         """
-        return self.execute_query(query, (avg,))
+        return self.execute_query(query, (avg_salary,))
 
     def get_vacancies_with_keyword(self, keyword: str) -> List[Dict]:
         """Вакансии, содержащие ключевое слово в названии."""
@@ -74,7 +84,7 @@ class DBManager:
             SELECT e.name AS company_name, v.name AS vacancy_name,
                    v.salary_from, v.salary_to, v.url
             FROM vacancies v
-            JOIN employers e ON v.employer_id = e.employer_id
+            JOIN employers e ON v.employer_id = e.id
             WHERE LOWER(v.name) LIKE %s;
         """
         return self.execute_query(query, (f"%{keyword.lower()}%",))
